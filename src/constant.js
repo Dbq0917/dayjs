@@ -21,6 +21,9 @@ export const Q = 'quarter'
 export const Y = 'year'
 export const DATE = 'date'
 
+export const DEFAULT_LOCALE = 'en'
+export const LOCALE_STATE_KEY = '__DAYJS_LOCALE_STATE__'
+
 export const FORMAT_DEFAULT = 'YYYY-MM-DDTHH:mm:ssZ'
 
 export const INVALID_DATE_STRING = 'Invalid Date'

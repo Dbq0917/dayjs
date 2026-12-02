@@ -45,6 +45,29 @@ const prettyUnit = (u) => {
 
 const isUndefined = s => s === undefined
 
+const getGlobalObject = () => (
+  typeof window !== 'undefined' ? window : global
+)
+
+const getLocaleState = (defaultLocale) => {
+  const globalObject = getGlobalObject()
+  let state = globalObject[C.LOCALE_STATE_KEY]
+  if (!state || typeof state !== 'object') {
+    state = {}
+  }
+  if (!state.locales || typeof state.locales !== 'object') {
+    state.locales = {}
+  }
+  if (!state.locale) {
+    state.locale = C.DEFAULT_LOCALE
+  }
+  if (defaultLocale && !state.locales[C.DEFAULT_LOCALE]) {
+    state.locales[C.DEFAULT_LOCALE] = defaultLocale
+  }
+  globalObject[C.LOCALE_STATE_KEY] = state
+  return state
+}
+
 export default {
   s: padStart,
   z: padZoneStr,
@@ -53,3 +76,5 @@ export default {
   p: prettyUnit,
   u: isUndefined
 }
+
+export { getLocaleState }

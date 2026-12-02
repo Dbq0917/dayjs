@@ -2,6 +2,7 @@ import MockDate from 'mockdate'
 import moment from 'moment'
 import dayjs from '../src'
 import es from '../src/locale/es'
+import ms from '../src/locale/ms'
 
 beforeEach(() => {
   MockDate.set(new Date())
@@ -84,6 +85,14 @@ it('User custom locale', () => {
 describe('Instance locale inheritance', () => {
   const esDayjs = dayjs('2018-4-28').locale(es)
 
+  beforeEach(() => {
+    dayjs.locale('en')
+  })
+
+  afterEach(() => {
+    dayjs.locale('en', dayjs.en)
+  })
+
   it('Clone', () => {
     expect(esDayjs.clone().format(format))
       .toBe('sábado 28, abril')
@@ -120,6 +129,51 @@ describe('Instance locale inheritance', () => {
     dayjs.locale('en')
     moment.locale('en')
     expect(dayjs.locale()).toBe(moment.locale())
+  })
+
+  it('reads a switch made by another duplicated copy', () => {
+    dayjs.locale('en')
+    dayjs.locale(ms)
+    dayjs.locale('en')
+
+    jest.resetModules()
+    // eslint-disable-next-line global-require
+    const reportDayjs = require('../src').default
+
+    expect(dayjs.locale()).toBe('en')
+    reportDayjs.locale('ms')
+    expect(reportDayjs.locale()).toBe('ms')
+    expect(dayjs.locale()).toBe('ms')
+    expect(dayjs('2018-12-25').format(format))
+      .toBe('Selasa 25, Disember')
+    expect(reportDayjs('2018-12-25').format(format))
+      .toBe('Selasa 25, Disember')
+
+    dayjs.locale('en')
+    expect(reportDayjs.locale()).toBe('en')
+    expect(reportDayjs('2018-12-25').format(format))
+      .toBe('Tuesday 25, December')
+  })
+
+  it('backfills the built-in English locale into the shared table', () => {
+    dayjs.locale('en')
+    expect(dayjs.Ls.en).toBe(dayjs.en)
+
+    delete dayjs.Ls.en
+    expect(dayjs.Ls.en).toBeUndefined()
+
+    jest.resetModules()
+    // eslint-disable-next-line global-require
+    const formDayjs = require('../src').default
+
+    expect(dayjs.Ls.en).toBeDefined()
+    expect(dayjs.Ls.en.name).toBe('en')
+    expect(formDayjs.Ls).toBe(dayjs.Ls)
+    expect(formDayjs.Ls.en).toBe(dayjs.Ls.en)
+    expect(dayjs('2018-12-25').format(format))
+      .toBe('Tuesday 25, December')
+    expect(formDayjs('2018-12-25').format(format))
+      .toBe('Tuesday 25, December')
   })
 })
 

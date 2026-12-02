@@ -1,10 +1,8 @@
 import * as C from './constant'
 import en from './locale/en'
-import U from './utils'
+import U, { getLocaleState } from './utils'
 
-let L = 'en' // global locale
-const Ls = {} // global loaded locale
-Ls[L] = en
+const localeState = getLocaleState(en)
 
 const IS_DAYJS = '$isDayjsObject'
 
@@ -13,14 +11,14 @@ const isDayjs = d => d instanceof Dayjs || !!(d && d[IS_DAYJS])
 
 const parseLocale = (preset, object, isLocal) => {
   let l
-  if (!preset) return L
+  if (!preset) return localeState.locale
   if (typeof preset === 'string') {
     const presetLower = preset.toLowerCase()
-    if (Ls[presetLower]) {
+    if (localeState.locales[presetLower]) {
       l = presetLower
     }
     if (object) {
-      Ls[presetLower] = object
+      localeState.locales[presetLower] = object
       l = presetLower
     }
     const presetSplit = preset.split('-')
@@ -29,11 +27,11 @@ const parseLocale = (preset, object, isLocal) => {
     }
   } else {
     const { name } = preset
-    Ls[name] = preset
+    localeState.locales[name] = preset
     l = name
   }
-  if (!isLocal && l) L = l
-  return l || (!isLocal && L)
+  if (!isLocal && l) localeState.locale = l
+  return l || (!isLocal && localeState.locale)
 }
 
 const dayjs = function (date, c) {
@@ -393,7 +391,7 @@ class Dayjs {
   }
 
   $locale() { // get locale object
-    return Ls[this.$L]
+    return localeState.locales[this.$L]
   }
 
   locale(preset, object) {
@@ -461,7 +459,7 @@ dayjs.unix = timestamp => (
   dayjs(timestamp * 1e3)
 )
 
-dayjs.en = Ls[L]
-dayjs.Ls = Ls
+dayjs.en = localeState.locales[C.DEFAULT_LOCALE]
+dayjs.Ls = localeState.locales
 dayjs.p = {}
 export default dayjs
