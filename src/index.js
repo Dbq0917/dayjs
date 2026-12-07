@@ -1,6 +1,7 @@
 import * as C from './constant'
 import en from './locale/en'
 import U from './utils'
+import { renderPlan, formatPlanIndex } from './format-plan'
 
 let L = 'en' // global locale
 const Ls = {} // global loaded locale
@@ -262,83 +263,21 @@ class Dayjs {
   format(formatStr) {
     const locale = this.$locale()
 
-    if (!this.isValid()) return locale.invalidDate || C.INVALID_DATE_STRING
-
-    const str = formatStr || C.FORMAT_DEFAULT
-    const zoneStr = Utils.z(this)
-    const { $H, $m, $M } = this
-    const {
-      weekdays, months, meridiem
-    } = locale
-    const getShort = (arr, index, full, length) => (
-      (arr && (arr[index] || arr(this, str))) || full[index].slice(0, length)
-    )
-    const get$H = num => (
-      Utils.s($H % 12 || 12, num, '0')
-    )
-
-    const meridiemFunc = meridiem || ((hour, minute, isLowercase) => {
-      const m = (hour < 12 ? 'AM' : 'PM')
-      return isLowercase ? m.toLowerCase() : m
-    })
-
-    const matches = (match) => {
-      switch (match) {
-        case 'YY':
-          return String(this.$y).slice(-2)
-        case 'YYYY':
-          return Utils.s(this.$y, 4, '0')
-        case 'M':
-          return $M + 1
-        case 'MM':
-          return Utils.s($M + 1, 2, '0')
-        case 'MMM':
-          return getShort(locale.monthsShort, $M, months, 3)
-        case 'MMMM':
-          return getShort(months, $M)
-        case 'D':
-          return this.$D
-        case 'DD':
-          return Utils.s(this.$D, 2, '0')
-        case 'd':
-          return String(this.$W)
-        case 'dd':
-          return getShort(locale.weekdaysMin, this.$W, weekdays, 2)
-        case 'ddd':
-          return getShort(locale.weekdaysShort, this.$W, weekdays, 3)
-        case 'dddd':
-          return weekdays[this.$W]
-        case 'H':
-          return String($H)
-        case 'HH':
-          return Utils.s($H, 2, '0')
-        case 'h':
-          return get$H(1)
-        case 'hh':
-          return get$H(2)
-        case 'a':
-          return meridiemFunc($H, $m, true)
-        case 'A':
-          return meridiemFunc($H, $m, false)
-        case 'm':
-          return String($m)
-        case 'mm':
-          return Utils.s($m, 2, '0')
-        case 's':
-          return String(this.$s)
-        case 'ss':
-          return Utils.s(this.$s, 2, '0')
-        case 'SSS':
-          return Utils.s(this.$ms, 3, '0')
-        case 'Z':
-          return zoneStr // 'ZZ' logic below
-        default:
-          break
-      }
-      return null
+    // Equivalent to this.isValid() (a Date is invalid exactly when its
+    // time value is NaN) but avoids building the "Invalid Date" string on
+    // every formatted cell.
+    if (Number.isNaN(this.$d.getTime())) {
+      return locale.invalidDate || C.INVALID_DATE_STRING
     }
 
-    return str.replace(C.REGEX_FORMAT, (match, $1) => $1 || matches(match) || zoneStr.replace(':', '')) // 'ZZ'
+    const str = formatStr || C.FORMAT_DEFAULT
+    // The format string is compiled into a token plan once and kept in a
+    // bounded index. The plan is locale-independent; all locale words are
+    // resolved here from the current locale on every call, so a locale
+    // switch is visible immediately and cached plans never reuse stale
+    // weekday/month names.
+    const plan = formatPlanIndex.resolve(str)
+    return renderPlan(plan, this, locale, str)
   }
 
   utcOffset() {
@@ -463,5 +402,6 @@ dayjs.unix = timestamp => (
 
 dayjs.en = Ls[L]
 dayjs.Ls = Ls
+dayjs.formatPlans = formatPlanIndex
 dayjs.p = {}
 export default dayjs
