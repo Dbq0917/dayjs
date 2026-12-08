@@ -1,4 +1,6 @@
-import { MIN, MS } from '../../constant'
+import { D, W, M, Y, Q, MILLISECONDS_A_DAY } from '../../constant'
+
+const CALENDAR_UNITS = [D, W, M, Y]
 
 const typeToPos = {
   year: 0,
@@ -58,8 +60,14 @@ export default (o, c, d) => {
     // https://github.com/nodejs/node/issues/33027
     /* istanbul ignore next */
     const fixedHour = hour === 24 ? 0 : hour
-    const utcString = `${filled[0]}-${filled[1]}-${filled[2]} ${fixedHour}:${filled[4]}:${filled[5]}:000`
-    const utcTs = d.utc(utcString).valueOf()
+    const utcTs = Date.UTC(
+      filled[0],
+      filled[1] - 1,
+      filled[2],
+      fixedHour,
+      filled[4],
+      filled[5]
+    )
     let asTS = +timestamp
     const over = asTS % 1000
     asTS -= over
@@ -92,26 +100,90 @@ export default (o, c, d) => {
 
   const proto = c.prototype
 
-  proto.tz = function (timezone = defaultTimezone, keepLocalTime) {
-    if (!this.isValid()) return this
-    const oldOffset = this.utcOffset()
-    const date = this.toDate()
-    const target = date.toLocaleString('en-US', { timeZone: timezone })
-    const offset = tzOffset(+date, timezone)
-    const isUTC = !Number(offset)
+  const invalidIn = (timezone, locale) => {
+    const ins = d(NaN, { locale })
+    ins.$x.$timezone = timezone
+    return ins
+  }
+
+  const fromWallClock = (wallTs, timezone, guess, locale) => {
+    if (Number.isNaN(wallTs)) return invalidIn(timezone, locale)
+    const [ts, offset] = fixOffset(wallTs, guess, timezone)
     let ins
-    if (isUTC) { // if utcOffset is 0, turn it to UTC mode
-      ins = this.utcOffset(0, keepLocalTime)
+    if (offset === 0) {
+      ins = d(ts, { locale }).utc()
     } else {
-      ins = d(target, { locale: this.$L }).$set(MS, this.$ms)
-        .utcOffset(offset, true)
-      if (keepLocalTime) {
-        const newOffset = ins.utcOffset()
-        ins = ins.add(oldOffset - newOffset, MIN)
-      }
+      const wall = new Date(ts + (offset * 60 * 1000))
+      const localDate = new Date(
+        wall.getUTCFullYear(),
+        wall.getUTCMonth(),
+        wall.getUTCDate(),
+        wall.getUTCHours(),
+        wall.getUTCMinutes(),
+        wall.getUTCSeconds(),
+        wall.getUTCMilliseconds()
+      )
+      ins = d(localDate, { locale }).utcOffset(offset, true)
     }
     ins.$x.$timezone = timezone
     return ins
+  }
+
+  const wallClock = (ins) => {
+    const wallTs = Date.UTC(
+      ins.$y,
+      ins.$M,
+      ins.$D,
+      ins.$H,
+      ins.$m,
+      ins.$s,
+      ins.$ms
+    )
+    return d.utc(wallTs).locale(ins.$L)
+  }
+
+  proto.tz = function (timezone = defaultTimezone, keepLocalTime) {
+    if (!this.isValid()) return this
+    if (keepLocalTime) {
+      return fromWallClock(
+        wallClock(this).valueOf(),
+        timezone,
+        tzOffset(+this, timezone),
+        this.$L
+      )
+    }
+    const offset = tzOffset(+this, timezone)
+    return fromWallClock(
+      +this + (offset * 60 * 1000),
+      timezone,
+      offset,
+      this.$L
+    )
+  }
+
+  const oldAdd = proto.add
+  proto.add = function (number, units) {
+    const timezone = this.$x && this.$x.$timezone
+    if (!timezone || !this.isValid()) return oldAdd.call(this, number, units)
+    const unit = this.$utils().p(units)
+    if (unit === Q || (number !== null && typeof number === 'object')) {
+      return oldAdd.call(this, number, units)
+    }
+    if (CALENDAR_UNITS.indexOf(unit) > -1) {
+      const wall = oldAdd.call(wallClock(this), number, units)
+      return fromWallClock(wall.valueOf(), timezone, this.utcOffset(), this.$L)
+    }
+    const instant = oldAdd.call(d.utc(this.valueOf()), number, units).valueOf()
+    if (Number.isNaN(instant)) return invalidIn(timezone, this.$L)
+    return d(instant, { locale: this.$L }).tz(timezone)
+  }
+
+  const oldSet = proto.set
+  proto.set = function (unit, value) {
+    const timezone = this.$x && this.$x.$timezone
+    if (!timezone || !this.isValid()) return oldSet.call(this, unit, value)
+    const wall = oldSet.call(wallClock(this), unit, value)
+    return fromWallClock(wall.valueOf(), timezone, this.utcOffset(), this.$L)
   }
 
   proto.offsetName = function (type) {
@@ -127,29 +199,23 @@ export default (o, c, d) => {
       return oldStartOf.call(this, units, startOf)
     }
 
-    const withoutTz = d(this.format('YYYY-MM-DD HH:mm:ss:SSS'), { locale: this.$L })
-    const startOfWithoutTz = oldStartOf.call(withoutTz, units, startOf)
-    return startOfWithoutTz.tz(this.$x.$timezone, true)
+    const wall = oldStartOf.call(wallClock(this), units, startOf)
+    return fromWallClock(wall.valueOf(), this.$x.$timezone, this.utcOffset(), this.$L)
   }
 
   d.tz = function (input, arg1, arg2) {
     const parseFormat = arg2 && arg1
     const timezone = arg2 || arg1 || defaultTimezone
-    const previousOffset = tzOffset(+d(), timezone)
     if (typeof input !== 'string') {
       // timestamp number || js Date || Day.js
       return d(input).tz(timezone)
     }
     const localTs = d.utc(input, parseFormat).valueOf()
     if (Number.isNaN(localTs)) {
-      const ins = d(NaN)
-      ins.$x.$timezone = timezone
-      return ins
+      return invalidIn(timezone)
     }
-    const [targetTs, targetOffset] = fixOffset(localTs, previousOffset, timezone)
-    const ins = d(targetTs).utcOffset(targetOffset)
-    ins.$x.$timezone = timezone
-    return ins
+    const previousOffset = tzOffset(localTs - MILLISECONDS_A_DAY, timezone)
+    return fromWallClock(localTs, timezone, previousOffset)
   }
 
   d.tz.guess = function () {

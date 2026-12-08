@@ -51,6 +51,10 @@ export default (o, c, dayjs) => {
     return chain
   }
 
+  const addUnit = function (value, unit) {
+    return this.add(value, unit)
+  }
+
   proto.set = function (unit, value) {
     value = value === undefined ? unit : value
     if (unit.constructor.name === 'Object') {
@@ -62,13 +66,13 @@ export default (o, c, dayjs) => {
   }
   proto.add = function (value, unit) {
     if (value.constructor.name === 'Object') {
-      return callObject.bind(this)(oldAdd, value, unit)
+      return callObject.bind(this)(addUnit, value, unit)
     }
     return oldAdd.bind(this)(value, unit)
   }
   proto.subtract = function (value, unit) {
     if (value.constructor.name === 'Object') {
-      return callObject.bind(this)(oldAdd, value, unit, -1)
+      return callObject.bind(this)(addUnit, value, unit, -1)
     }
     return oldSubtract.bind(this)(value, unit)
   }
